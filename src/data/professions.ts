@@ -15,7 +15,8 @@ export type SimplesRule =
   | { kind: "fator-r"; basis: string; confidence: Confidence }
   | { kind: "anexo-iii"; basis: string; confidence: Confidence }
   | { kind: "anexo-iv"; basis: string; confidence: Confidence }
-  | { kind: "blocked"; reason: string };
+  | { kind: "blocked"; reason: string }
+  | { kind: "simples-vedado"; reason: string };
 
 export type MeiRule =
   | {
