@@ -33,6 +33,12 @@ No repositório, em **Settings → Pages → Build and deployment**, escolha **S
 
 O `base` do Vite é `./`, para o site funcionar como projeto do GitHub Pages sem prefixo fixo.
 
+## Como a pessoa usa
+
+O serviço é escolhido na lista anexa à LC nº 116/2003 (código e descrição oficiais, em `src/data/lc116.json`). O município vem da lista do IBGE (`src/data/municipios.json`). O CNAE, quando existe, é sugestão e precisa ser conferido na CONCLA. Fora de Salvador não há ISS fixo embutido: o campo fica em zero e o texto pede confirmação na prefeitura. A alíquota de ISS da empresa começa em 5% e também deve ser confirmada.
+
+O relatório na tela e no PDF fica em paisagem, com a recomendação, a comparação e os próximos passos. A base legal fica em “Detalhes para o contador”.
+
 ## Exemplo que já vem na tela
 
 Profissional de educação física (personal trainer), com salário CLT de vigilante de R$ 2.500, faturamento de R$ 6.000 por mês, 100% de clientes pessoa física, em Salvador. O pró-labore começa no mínimo do Fator R (28%). O MEI não entra: a ocupação não está no Anexo XI da Resolução CGSN nº 140/2018.

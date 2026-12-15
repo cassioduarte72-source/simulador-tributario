@@ -6,6 +6,9 @@ import { annualReduction, minimumTaxBeforeReducer, monthlyIr, monthlyReduction, 
 import { IRPF_MONTHLY_BRACKETS } from "../data/constants";
 import { annexFromFatorR, effectiveRate } from "./simples";
 import { dividendWithholding, exampleInput, presumedSlice, simulate } from "./simulate";
+import { parseBrl } from "../format";
+import { findLc116, LC116_ITEMS } from "../data/lc116";
+import { profileForService } from "./enquadramento";
 
 describe("IRPF 2026", () => {
   it("zera a faixa até R$ 2.428,80 e aplica 15% na faixa seguinte", () => {
@@ -140,7 +143,7 @@ describe("outras bordas", () => {
   it("tira o programador do Anexo III quando o pró-labore fica abaixo de 28%", () => {
     const result = simulate({
       ...exampleInput(),
-      professionId: "programador",
+      serviceCode: "1.04",
       cltGross: 0,
       monthlyRevenue: 10000,
       proLabore: 1000,
@@ -154,6 +157,7 @@ describe("outras bordas", () => {
   it("bloqueia Simples de marmiteiro e libera o DAS de comércio do MEI", () => {
     const result = simulate({
       ...exampleInput(),
+      serviceCode: "",
       professionId: "marmiteiro",
       cltGross: 0,
       monthlyRevenue: 4000,
@@ -169,11 +173,60 @@ describe("outras bordas", () => {
   it("desenquadra o MEI acima de R$ 81 mil no ano", () => {
     const result = simulate({
       ...exampleInput(),
-      professionId: "cabeleireiro",
+      serviceCode: "6.01",
       cltGross: 0,
       monthlyRevenue: 7000,
       issFixoAnnual: 0,
     });
     expect(result.regimes.find((item) => item.id === "mei")?.available).toBe(false);
+  });
+});
+
+describe("máscara de reais", () => {
+  it("lê o formato brasileiro com milhar e centavos", () => {
+    expect(parseBrl("R$ 1.234,56")).toBe(1234.56);
+    expect(parseBrl("1.234,56")).toBe(1234.56);
+    expect(parseBrl("1234,56")).toBe(1234.56);
+    expect(parseBrl("R$ 6.000,00")).toBe(6000);
+    expect(parseBrl("")).toBe(0);
+    expect(parseBrl("10.000")).toBe(10000);
+    expect(parseBrl("10.50")).toBe(10.5);
+  });
+});
+
+describe("lista da LC 116 e enquadramento", () => {
+  it("traz a redação oficial do subitem 4.01 e descarta item vetado", () => {
+    expect(LC116_ITEMS.length).toBeGreaterThan(150);
+    expect(findLc116("4.01")?.description).toBe("Medicina e biomedicina.");
+    expect(findLc116("1.03")?.description.startsWith("Processamento, armazenamento ou hospedagem")).toBe(true);
+    expect(findLc116("7.15")).toBeUndefined();
+    expect(findLc116("13.01")).toBeUndefined();
+    expect(findLc116("6.06")?.description).toContain("tatuagens");
+  });
+
+  it("liga 6.04 ao personal trainer, sem MEI e com Fator R", () => {
+    const profile = profileForService("6.04");
+    expect(profile?.sourceProfessionId).toBe("educacao-fisica");
+    expect(profile?.simples.kind).toBe("fator-r");
+    expect(profile?.mei.allowed).toBe(false);
+    expect(profile?.cnaes.some((item) => item.code === "9313-1/00")).toBe(true);
+    const result = simulate(exampleInput());
+    expect(result.activity.lc116Item).toBe("6.04");
+    expect(result.annex).toBe("III");
+  });
+
+  it("manda advocacia para o Anexo IV e contabilidade para o Anexo III sem Fator R", () => {
+    expect(profileForService("17.14")?.simples.kind).toBe("anexo-iv");
+    expect(profileForService("17.14")?.mei.allowed).toBe(false);
+    expect(profileForService("17.19")?.simples.kind).toBe("anexo-iii");
+    const contador = simulate({ ...exampleInput(), serviceCode: "17.19", proLabore: "auto" });
+    expect(contador.fatorR).toBeNull();
+    expect(contador.annex).toBe("III");
+  });
+
+  it("permite MEI no subitem 6.01", () => {
+    const profile = profileForService("6.01");
+    expect(profile?.mei.allowed).toBe(true);
+    expect(profile?.cnaes[0]?.code).toBe("9602-5/01");
   });
 });

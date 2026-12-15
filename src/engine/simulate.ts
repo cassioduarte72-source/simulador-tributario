@@ -23,6 +23,7 @@ import {
   SIMPLES_ANNUAL_LIMIT,
 } from "../data/constants";
 import { findProfession, type Confidence, type MeiRule, type Profession, type SimplesRule } from "../data/professions";
+import { profileForService, type CnaeHint } from "./enquadramento";
 import { annualIr, minimumTaxBeforeReducer, monthlyIr, type AnnualIr } from "./irpf";
 import { employeeInss, individualInss, partnerInss, patronalCpp } from "./inss";
 import { MONTHS, roundMoney } from "./money";
@@ -40,6 +41,8 @@ export interface CustomAnswers {
 
 export interface SimulationInput {
   professionId: string;
+  /** Subitem da lista anexa à LC nº 116/2003. Quando preenchido, manda no enquadramento. */
+  serviceCode?: string;
   custom: CustomAnswers;
   monthlyRevenue: number;
   /** 0 a 100. O restante é cliente pessoa física. */
@@ -102,6 +105,8 @@ export interface ResolvedActivity {
   reviews: string[];
   /** Motorista/entregador de aplicativo: nanoempreendedor conta 25% do bruto. */
   nanoQuarter: boolean;
+  cnaes: CnaeHint[];
+  plainName: string;
 }
 
 export interface SimulationResult {
@@ -209,6 +214,8 @@ export function resolveActivity(input: Pick<SimulationInput, "professionId" | "c
       issFixoCategory: custom.issCategory,
       reviews: ["Profissão fora da tabela curada: todo o enquadramento depende das respostas e precisa de revisão."],
       nanoQuarter: false,
+      cnaes: [],
+      plainName: "Outra profissão",
     };
   }
 
@@ -218,7 +225,11 @@ export function resolveActivity(input: Pick<SimulationInput, "professionId" | "c
   }
   const reviews: string[] = [];
   if (profession.lc116.confidence === "review") reviews.push(`Item da LC nº 116 (${profession.lc116.item}) precisa de confirmação.`);
-  if (profession.simples.kind !== "blocked" && profession.simples.confidence === "review") {
+  if (
+    profession.simples.kind !== "blocked" &&
+    profession.simples.kind !== "simples-vedado" &&
+    profession.simples.confidence === "review"
+  ) {
     reviews.push("Anexo do Simples marcado para confirmação.");
   }
   if (profession.reforma.confidence === "review") reviews.push("Redução da reforma marcada para confirmação do NBS ou do anexo.");
@@ -243,6 +254,43 @@ export function resolveActivity(input: Pick<SimulationInput, "professionId" | "c
     issFixoCategory: profession.issFixoCategory,
     reviews,
     nanoQuarter: profession.id === "motorista-app" || profession.id === "motoboy",
+    cnaes: cnaesFromProfession(profession),
+    plainName: profession.name,
+  };
+}
+
+function cnaesFromProfession(profession: Profession): CnaeHint[] {
+  const code = profession.mei.allowed ? profession.mei.cnae : profession.mei.cnaeSuggested;
+  if (!code) return [];
+  return [{ code, label: profession.mei.cnaeText }];
+}
+
+function activityFromProfile(code: string): ResolvedActivity {
+  const profile = profileForService(code);
+  if (!profile) {
+    throw new Error(`Subitem ${code} não está na lista anexa à LC nº 116/2003.`);
+  }
+  return {
+    name: profile.displayName,
+    lc116Item: profile.item.code,
+    lc116Text: profile.item.description,
+    lc116Confidence: "verified",
+    issIncidence: profile.issIncidence,
+    regulated: profile.regulated,
+    council: profile.council,
+    intellectual: profile.intellectual,
+    fatorR: profile.simples.kind === "fator-r",
+    simples: profile.simples,
+    mei: profile.mei,
+    reformaReduction: profile.reforma.reduction,
+    reformaBasis: profile.reforma.basis,
+    reformaConfidence: profile.reforma.confidence,
+    hospitalToggle: profile.hospitalToggle,
+    issFixoCategory: profile.issFixoCategory,
+    reviews: profile.reviews,
+    nanoQuarter: profile.nanoQuarter,
+    cnaes: profile.cnaes,
+    plainName: profile.plainName,
   };
 }
 
@@ -267,20 +315,20 @@ export function suggestedIssFixo(
     return {
       value: 0,
       estimate: true,
-      note: "Não há tabela de ISS fixo embutida para este município. Informe o valor anual do carnê ou do lançamento local.",
+      note: `Não há ISS fixo deste município na tabela. O campo fica em zero para você preencher. Confirme o valor com a prefeitura${municipality ? ` de ${municipality}` : ""}.`,
     };
   }
   if (category === "liberal") {
     return {
       value: SALVADOR_ISS_FIXO.liberalAnnual,
       estimate: true,
-      note: `Profissional liberal em Salvador: 5% × R$ 18.559,80 = R$ ${SALVADOR_ISS_FIXO.liberalAnnual.toFixed(2).replace(".", ",")}. ${SALVADOR_ISS_FIXO.source}`,
+      note: "Salvador, profissional liberal: R$ 927,99 pela Lei municipal nº 9.304/2017. A tabela de 2026 pode ter sido reajustada. Confirme na prefeitura.",
     };
   }
   return {
     value: SALVADOR_ISS_FIXO.naoSuperiorAnnual,
     estimate: true,
-    note: `Nível não superior em Salvador: 5% × R$ 5.007,24. ${SALVADOR_ISS_FIXO.source}`,
+    note: "Salvador, nível não superior: R$ 250,36 pela Lei municipal nº 9.304/2017. Confirme na prefeitura se o boleto de 2026 veio diferente.",
   };
 }
 
@@ -290,7 +338,7 @@ export function dividendWithholding(monthlyDividends: number): number {
 }
 
 export function simulate(input: SimulationInput): SimulationResult {
-  const activity = resolveActivity(input);
+  const activity = input.serviceCode ? activityFromProfile(input.serviceCode) : resolveActivity(input);
   const revenue = Math.max(0, input.monthlyRevenue);
   const clt = Math.max(0, input.cltGross);
   const pjRatio = clamp01(input.pjClientPercent / 100);
@@ -334,7 +382,7 @@ export function simulate(input: SimulationInput): SimulationResult {
 
   const fator = activity.fatorR && revenue > 0 ? fatorR(proLabore * MONTHS, annualRevenue) : null;
   const annex =
-    activity.simples.kind === "blocked"
+    activity.simples.kind === "blocked" || activity.simples.kind === "simples-vedado"
       ? null
       : activity.simples.kind === "fator-r"
         ? annexFromFatorR(fator ?? 0)
@@ -547,7 +595,9 @@ function regimeSimples(args: {
   issRate: number;
 }): RegimeResult {
   const { activity, revenue, annualRevenue, clt, inssClt, proLabore, accountant, councilPj, issRate } = args;
-  if (activity.simples.kind === "blocked") return unavailable("simples", "ME no Simples Nacional", activity.simples.reason);
+  if (activity.simples.kind === "blocked" || activity.simples.kind === "simples-vedado") {
+    return unavailable("simples", "ME no Simples Nacional", activity.simples.reason);
+  }
   if (annualRevenue > SIMPLES_ANNUAL_LIMIT) {
     return unavailable("simples", "ME no Simples Nacional", "Receita acima de R$ 4,8 milhões: fora do Simples (LC nº 123/2006, art. 3º).");
   }
@@ -745,12 +795,12 @@ function recommend(regimes: RegimeResult[], activity: ResolvedActivity, pfAdjust
   const diff = second ? roundMoney(best.netAnnual - second.netAnnual) : 0;
   const openCnpj = best.id !== "pf";
   const parts = [
-    `Para estes números, a maior renda líquida anual da família é ${best.title}: ${brl(best.netAnnual)} no ano (${brl(best.netAnnual / MONTHS)} por mês, já com o ajuste do IR).`,
+    `Para estes números, o caminho com mais dinheiro no ano é ${clientRegime(best)}: ${brl(best.netAnnual)} no ano (${brl(best.netAnnual / MONTHS)} por mês, já com o imposto do ano inteiro).`,
   ];
   if (second && diff >= 1) {
-    parts.push(`A diferença para ${second.title} é ${brl(diff)} no ano.`);
+    parts.push(`A diferença para ${clientRegime(second)} é ${brl(diff)} no ano.`);
   } else if (second) {
-    parts.push(`A diferença para ${second.title} é pequena. O desenho contábil e o contrato pesam mais do que o centavo.`);
+    parts.push(`A diferença para ${clientRegime(second)} é pequena. O contrato e o dia a dia pesam mais do que essa diferença.`);
   }
   parts.push(
     openCnpj
@@ -762,7 +812,7 @@ function recommend(regimes: RegimeResult[], activity: ResolvedActivity, pfAdjust
       "O carnê-leão do mês não é o imposto do ano: o salário CLT entra junto no ajuste e pode tirar a redução da Lei nº 15.270. O complemento está na coluna anual da pessoa física.",
     );
   }
-  if (!activity.mei.allowed) parts.push("MEI não entra. O motivo está no enquadramento, logo abaixo.");
+  if (!activity.mei.allowed) parts.push("MEI não está disponível para este serviço.");
   if (activity.reviews.length) parts.push("Há ponto de enquadramento marcado para confirmação. Se o anexo mudar, o ranking pode mudar.");
   return { id: best.id, title: best.title, annualNet: best.netAnnual, text: parts.join("\n") };
 }
@@ -780,6 +830,13 @@ function assumptions(activity: ResolvedActivity, hospital: boolean): string[] {
         : "Presunção de serviço: 32%, salvo o interruptor hospitalar quando a profissão o exibe.",
     "Comparação de 2026, antes da CBS plena. O ano-teste de 0,9% + 0,1% não foi somado.",
   ];
+}
+
+function clientRegime(regime: RegimeResult): string {
+  if (regime.id === "pf") return "continuar sem CNPJ";
+  if (regime.id === "mei") return "o MEI";
+  if (regime.id === "simples") return "o Simples Nacional";
+  return "o lucro presumido";
 }
 
 function unavailable(id: RegimeResult["id"], title: string, reason: string): RegimeResult {
@@ -825,6 +882,7 @@ export const REFERENCE_RATE_DEFAULT = REFERENCIA_IBS_CBS_ESTIMATE;
 export function exampleInput(): SimulationInput {
   return {
     professionId: "educacao-fisica",
+    serviceCode: "6.04",
     custom: defaultCustom(),
     monthlyRevenue: 6000,
     pjClientPercent: 0,
