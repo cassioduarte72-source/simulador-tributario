@@ -893,6 +893,9 @@ function Resultado({
         <button className="primario" type="button" onClick={() => void copiar()}>
           {copiado ? "JSON copiado" : "Copiar JSON"}
         </button>
+        <a className="primario link-cadastro" href={`cadastro.html?profissao=${encodeURIComponent(payload.profissao.id)}`}>
+          Quero abrir meu CNPJ
+        </a>
       </div>
       {falhaCopia && <p className="erro">Não foi possível copiar. Selecione o JSON abaixo.</p>}
       <details className="json" open>

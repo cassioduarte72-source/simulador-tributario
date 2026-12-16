@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         main: path.join(root, "index.html"),
         coleta: path.join(root, "coleta.html"),
+        cadastro: path.join(root, "cadastro.html"),
       },
     },
   },
