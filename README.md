@@ -21,9 +21,47 @@ npm test
 npm run dev
 ```
 
-O cálculo mora em `src/engine`. `npm test` cobre IRPF, INSS, Simples, MEI, lucro presumido, dividendos e o exemplo pré-carregado (personal trainer, CLT de R$ 2.500, faturamento de R$ 6.000, Salvador, só clientes pessoa física).
+O cálculo mora em `src/engine`. `npm test` cobre IRPF, INSS, Simples, MEI, lucro presumido, dividendos, o exemplo pré-carregado (personal trainer, CLT de R$ 2.500, faturamento de R$ 6.000, Salvador, só clientes pessoa física) e o formulário de coleta.
 
-`npm run build` gera a pasta `dist`, pronta para qualquer hospedagem estática.
+`npm run build` gera a pasta `dist`, com o simulador em `index.html` e o formulário em `coleta.html`.
+
+## Formulário de coleta da Foco
+
+Página à parte, em `coleta.html`, para o site da Foco Contabilidade Digital. O cliente responde em quatro passos. No fim, a tela gera um JSON e, com os campos que o motor já sabe calcular, mostra uma prévia de pessoa física × CNPJ. O primeiro caso é o profissional de educação física. Médico e criador de conteúdo ainda não têm ficha: a pasta `src/coleta/profissoes/` separa as perguntas da profissão das perguntas gerais.
+
+Com o `npm run dev` acima, abra `http://localhost:5173/coleta.html`. O simulador continua em `http://localhost:5173/`.
+
+A prévia chama `simulate` em `src/engine/simulate.ts`. Não há alíquota nova neste formulário. O que o motor não pergunta fica no JSON com `"marcacao": "TODO"`. Dependente no IR, salário de servidor (RPPS), expectativa de 2027, valor de INSS que a pessoa já paga, IRRF de RPA, folha de funcionário ou estagiário, anuidade do CREF e honorário do contador estão nesse grupo. O ISS da empresa entra como o padrão já editável do simulador (5%), também marcado para confirmar na prefeitura. Fora de Salvador, o ISS fixo do autônomo continua em zero, como no restante do app.
+
+Se a pessoa recebe de empresa e não informa a fatia, a prévia não roda. O formulário não chuta o percentual.
+
+### Integrar no site
+
+O componente não traz login, senha nem token. Há dois ganchos, e os dois podem ficar vazios: nesse caso o JSON só aparece na tela.
+
+- `onSubmit(payload)` — função do site do Marcelo.
+- `VITE_FOCO_WEBHOOK_URL` — `POST` com `Content-Type: application/json` e `credentials: "omit"`. O modelo está em `.env.example`. Se o formulário roda no navegador, o endereço precisa aceitar a origem do site (CORS).
+
+```tsx
+import { ColetaForm } from "./coleta/ColetaForm";
+import { educacaoFisica } from "./coleta/profissoes/educacao-fisica";
+
+export function Pagina() {
+  return (
+    <ColetaForm
+      profissao={educacaoFisica}
+      webhookUrl={import.meta.env.VITE_FOCO_WEBHOOK_URL}
+      onSubmit={async (payload) => {
+        await salvarNoPainel(payload);
+      }}
+    />
+  );
+}
+```
+
+Para copiar sem o motor, leve a pasta `src/coleta` exceto `mapToSimulation.ts`, `ColetaPage.tsx`, `main.tsx` e `pagina.css`, e não passe `simular`. A prévia puxa `src/engine` e `src/data`. O guia de cópia, o passo a passo de uma profissão nova e o exemplo de JSON estão em `src/coleta/README.md`.
+
+O objeto enviado tem `versao: "1"` e `origem: "foco-coleta-cliente"`. Em volta dos dados do cliente ficam `mapeamento` (entrada do `simulate`, ou `null`) e `resultadoPreliminar`. Os blocos gerais são `identificacao`, `receita`, `tributacaoAtual`, `despesasMensais`, `equipe`, `planos` e `consentimento`. As perguntas de educação física ficam em `especifico` (`formas`, `academias`, `alunosParticulares`). `receita.percentualReceitaPj` vai de 0 a 100; `null` significa que a pessoa não soube estimar.
 
 ## Publicar no GitHub Pages
 
