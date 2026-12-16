@@ -147,6 +147,9 @@ export function App() {
           <div className="brand">Cassio Duarte · Contabilidade · Salvador-BA</div>
           <h1>Simulador Tributário para Autônomos</h1>
           <p className="lede">Escolha o serviço e os valores. O relatório diz se vale a pena abrir CNPJ.</p>
+          <p className="small">
+            <a href="coleta.html">Formulário de coleta da Foco</a>
+          </p>
         </div>
       </header>
 
