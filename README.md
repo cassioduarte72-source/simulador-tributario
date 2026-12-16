@@ -63,6 +63,8 @@ Para copiar sem o motor, leve a pasta `src/coleta` exceto `mapToSimulation.ts`, 
 
 O objeto enviado tem `versao: "1"` e `origem: "foco-coleta-cliente"`. Em volta dos dados do cliente ficam `mapeamento` (entrada do `simulate`, ou `null`) e `resultadoPreliminar`. Os blocos gerais são `identificacao`, `receita`, `tributacaoAtual`, `despesasMensais`, `equipe`, `planos` e `consentimento`. As perguntas de educação física ficam em `especifico` (`formas`, `academias`, `alunosParticulares`). `receita.percentualReceitaPj` vai de 0 a 100; `null` significa que a pessoa não soube estimar.
 
+No fim da análise há o botão **Quero abrir meu CNPJ**, que abre `cadastro.html`. Essa página é o cadastro de quem vai constituir a empresa: documentos, perguntas curtas e revisão do que a leitura extraiu. O guia está em `src/cadastro/README.md`.
+
 ## Publicar no GitHub Pages
 
 O workflow está em `.github/workflows/pages.yml`. Ele roda os testes, faz o build e publica o `dist` quando há push na branch `main`.
